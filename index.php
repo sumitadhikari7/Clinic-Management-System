@@ -1,209 +1,119 @@
 <?php
-session_start();
-if(!isset($_SESSION['username']) || $_SESSION['role']!=='staff'){
-    header("Location: login.php");
-    exit();
-}
-include 'dbconnect.php';
+$pageTitle = 'Planning your clinic visit';
+$pageDescription = 'Explore clinic services, opening hours, and what to bring to your visit.';
+$isHome = true;
+require __DIR__ . '/public_header.php';
 
-$activepatients= $conn->query("SELECT COUNT(*) AS total from patients where status='active'")->fetch_assoc()['total'];
-$discharged=$conn->query("SELECT COUNT(*) AS total from patients where status='discharged'")->fetch_assoc()['total'];
-$deceased=$conn->query("SELECT COUNT(*) AS total from patients where status='deceased'")->fetch_assoc()['total'];
-$inactive=$conn->query("SELECT COUNT(*) AS total from patients where status='inactive'")->fetch_assoc()['total'];
-
-//Appointment
-$scheduled=$conn->query("SELECT COUNT(*) AS total from appointments where status='scheduled'")->fetch_assoc()['total'];
-$completed=$conn->query("SELECT COUNT(*) AS total from appointments where status='completed'")->fetch_assoc()['total'];
-$cancelled=$conn->query("SELECT COUNT(*) AS total from appointments where status='cancelled'")->fetch_assoc()['total'];
-
-//Inventory
-$totalinvent=$conn->query("SELECT COUNT(*) AS total from inventory")->fetch_assoc()['total'];
-$available=$conn->query("SELECT COUNT(*)AS total from inventory where status='Available'")->fetch_assoc()['total'];
-$lowstock=$conn->query("SELECT COUNT(*)AS total from inventory where status='Low Stock'")->fetch_assoc()['total'];
-$expired=$conn->query("SELECT COUNT(*)AS total from inventory where status='Expired'")->fetch_assoc()['total'];
-
-$conn->close();
-
+$phone = preg_replace('/[^0-9+]/', '', $clinic['reception_phone']);
+$email = filter_var($clinic['reception_email'], FILTER_VALIDATE_EMAIL);
+$directions = filter_var($clinic['directions_url'], FILTER_VALIDATE_URL);
+$hasDirections = $directions && in_array(parse_url($directions, PHP_URL_SCHEME), ['http', 'https'], true);
 ?>
+    <main id="main-content" tabindex="-1">
+        <section class="public-shell public-hero" aria-labelledby="visit-title">
+            <div class="public-hero__content">
+                <h1 id="visit-title">Prepare for your clinic visit.</h1>
+                <p>Know what to bring, where to check in, and what to ask before you leave.</p>
+                <a class="button button--primary" href="#prepare">See the visit checklist <span aria-hidden="true">↓</span></a>
+            </div>
+            <img class="public-hero__image" src="clinic_visit.webp" width="1000" height="1000"
+                alt="A clinician listening to a patient during a consultation." fetchpriority="high">
+        </section>
 
-<!DOCTYPE html>
-<html lang="en">
+        <section class="public-services public-shell" id="services" aria-labelledby="services-title">
+            <h2 id="services-title">Clinic services</h2>
+            <div class="public-steps">
+                <article class="public-step">
+                    <span class="metric-icon"><span class="icon icon--people" aria-hidden="true"></span></span>
+                    <h3>Clinic visits</h3>
+                    <p>Meet with a clinician to discuss why you came in and what to do next.</p>
+                </article>
+                <article class="public-step">
+                    <span class="metric-icon metric-icon--calendar"><span class="icon icon--calendar" aria-hidden="true"></span></span>
+                    <h3>Appointments</h3>
+                    <p>Check with reception about booking, confirming, or changing your visit.</p>
+                </article>
+                <article class="public-step">
+                    <span class="metric-icon metric-icon--staff"><span class="icon icon--report" aria-hidden="true"></span></span>
+                    <h3>Follow-up visits</h3>
+                    <p>Bring any earlier notes or results you have and review your next steps with your clinician.</p>
+                </article>
+            </div>
+        </section>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard</title>
-    <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@200..700&display=swap" rel="stylesheet">
-
-    <style>
-        html,
-        body {
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background-image: url(https://static.vecteezy.com/system/resources/previews/006/712/985/non_2x/abstract-health-medical-science-healthcare-icon-digital-technology-science-concept-modern-innovation-treatment-medicine-on-hi-tech-future-blue-background-for-wallpaper-template-web-design-vector.jpg);
-            background-size: cover;
-            background-repeat: no-repeat;
-            font-family: 'Oswald', sans-serif;
-            background-attachment: fixed;
-        }
-
-
-        .welcome {
-            background-color: rgba(255, 255, 255, 0.05);
-            height: 700px;
-            margin: 0 5px;
-            border-radius: 15px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-
-        .welcome h1 {
-            color: white;
-            font-family: 'Oswald', sans-serif;
-            font-weight: 700;
-            text-align: center;
-            padding: 20px 0;
-        }
-
-
-        .stats{
-            display:flex;
-            gap:50px;
-            justify-content:center;
-            flex-wrap:wrap;
-        }
-        .statgroup{
-            background: rgba(0,0,0,0.7);
-            border-radius: 15px;
-            width: 300px;
-            padding:20px;
-            box-shadow:0 0 15px aqua;
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-            cursor: pointer;
-        }
-        .statgroup:hover {
-            transform: scale(1.05);
-            box-shadow: 0 12px 28px rgba(244, 0, 0, 0.85);
-        }
-        .circle{
-            width: 100px;
-            height:100px;
-            border-radius:50%;
-            border:5px solid red;
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            font-size:28px;
-            font-weight:bold;
-            color:white;
-            margin: 0 auto 25px;
-        } 
-        .label{
-            color:white;
-            font-weight:bold;
-            font-size:20px;
-            margin-bottom:25px;
-            text-align:center;
-        }
-        .plabel{
-            color:white;
-            font-weight:bold;
-        }
-        .progressgroup{
-            margin-bottom:12px;
-        }
-        progress{
-            width:100%;
-            height:20px;
-            border-radius:10px;
-            overflow:hidden;
-            -webkit-appearance:none;
-        }
-        progress::-webkit-progress-bar{
-            background-color: rgba(255, 255, 255, 0.2);
-            border-radius: 10px;
-        }
-        progress::-webkit-progress-value{
-            background-color:aqua;
-            border-radius:10px;
-        }
-        .pvalue{
-            font-size:16px;
-            font-weight:bold;
-            text-align:right;
-            color:white;
-        }
-
-    </style>
-</head>
-
-<body>
-    <?php include 'navbar.php'; ?>
-    <div class="main">
-        
-        <div class="welcome">
-            <h1>Welcome</h1>
-            <div class="stats">
-                <!-- Patients -->
-                <div class="statgroup" onclick="window.location.href='patient_edit.php'">
-                    <div class="circle"><?php echo $activepatients; ?></div>
-                    <div class="label">Active Patients</div>
-                    <div class="progressgroup">
-                        <div class="plabel">Discharged</div>
-                        <progress max="<?php echo $activepatients+$discharged+$deceased+$inactive;?>" value="<?php echo $discharged; ?>"></progress>
-                        <div class="pvalue"><?php echo $discharged; ?></div>
-                    </div>
-                    <div class="progressgroup">
-                        <div class="plabel">Deceased</div>
-                        <progress max="<?php echo $activepatients+$discharged+$deceased+$inactive;?>" value="<?php echo $deceased; ?>"></progress>
-                        <div class="pvalue"><?php echo $deceased; ?></div>
-                    </div>
-                    <div class="progressgroup">
-                        <div class="plabel">Inactive</div>
-                        <progress max="<?php echo $activepatients+$discharged+$deceased+$inactive;?>" value="<?php echo $inactive; ?>"></progress>
-                        <div class="pvalue"><?php echo $inactive; ?></div>
-                    </div>
-                </div>
-
-                <!-- Appointments -->
-                <div class="statgroup" onclick="window.location.href='appoint_edit.php'">
-                    <div class="circle"><?php echo $scheduled; ?> </div>
-                    <div class="label">Scheduled Appointments</div>
-                    <div class="progressgroup">
-                        <div class="plabel">Completed</div>
-                        <progress max="<?php echo $scheduled+$completed+$cancelled;?>" value="<?php echo $completed; ?>"></progress>
-                        <div class="pvalue"><?php echo $completed;?></div>
-                    </div>
-                    <div class="progressgroup">
-                        <div class="plabel">Cancelled</div>
-                        <progress max="<?php echo $scheduled+$completed+$cancelled;?>" value="<?php echo $cancelled; ?>"></progress>
-                        <div class="pvalue"><?php echo $cancelled;?></div>
-                    </div>
-                </div>
-
-                <!-- Inventory -->
-                <div class="statgroup" onclick="window.location.href='inventory_edit.php'">
-                    <div class="circle"><?php echo $totalinvent; ?></div>
-                    <div class="label">Available Inventory</div>
-                    <div class="progressgroup">
-                        <div class="plabel">Low Stock</div>
-                        <progress max="<?php echo $totalinvent;?>" value="<?php echo $lowstock; ?>"></progress>
-                        <div class="pvalue"><?php echo $lowstock; ?></div>
-                    </div>
-                    <div class="progressgroup">
-                        <div class="plabel">Expired</div>
-                        <progress max="<?php echo $totalinvent;?>" value="<?php echo $expired; ?>"></progress>
-                        <div class="pvalue"><?php echo $expired; ?></div>
-                    </div>
+        <section class="public-expect" id="what-to-expect" aria-labelledby="expect-title">
+            <div class="public-shell">
+                <h2 id="expect-title">What to expect</h2>
+                <div class="public-steps">
+                    <article class="public-step">
+                        <span class="metric-icon"><span class="icon icon--calendar" aria-hidden="true"></span></span>
+                        <h3>Check in at reception</h3>
+                        <p>Give your name and, if you have one, your appointment time. Let reception know if this is your first visit.</p>
+                    </article>
+                    <article class="public-step">
+                        <span class="metric-icon"><span class="icon icon--people" aria-hidden="true"></span></span>
+                        <h3>Talk with your care team</h3>
+                        <p>Explain what brought you in and bring up any questions you want to discuss.</p>
+                    </article>
+                    <article class="public-step">
+                        <span class="metric-icon"><span class="icon icon--report" aria-hidden="true"></span></span>
+                        <h3>Confirm your next steps</h3>
+                        <p>Before you leave, ask whether you need a follow-up and how the clinic will share any results.</p>
+                    </article>
                 </div>
             </div>
-        </div>
-</body>
-</html>
+        </section>
 
-            
+        <section class="public-shell public-prepare" id="prepare" aria-labelledby="prepare-title">
+            <div class="public-checklist">
+                <h2 id="prepare-title">What to bring</h2>
+                <ul>
+                    <li>Any appointment confirmation or referral you received</li>
+                    <li>A list of your current medicines and any known allergies</li>
+                    <li>Relevant test results or notes from earlier visits, if available</li>
+                    <li>Questions you want to discuss with your care team</li>
+                </ul>
+            </div>
+            <div class="public-appointment">
+                <h3>Need to book or change an appointment?</h3>
+                <p>Contact the clinic directly to check availability, confirm your visit, or reschedule.</p>
+                <a class="button button--outline" href="book_appointment.php">Choose an available time <span aria-hidden="true">→</span></a>
+            </div>
+        </section>
+        <section class="public-visit" id="visit-info" aria-labelledby="visit-info-title">
+            <div class="public-shell">
+                <h2 id="visit-info-title">Visit information</h2>
+                <div class="public-steps">
+                    <article class="public-step">
+                        <h3>Opening hours</h3>
+                        <p class="public-visit__hours"><?= h($clinic['hours']) ?></p>
+                        <p><?= h($clinic['opening_days'] ?: 'Check with the clinic to confirm opening days.') ?></p>
+                    </article>
+                    <article class="public-step">
+                        <h3>Location</h3>
+                        <?php if ($clinic['address']): ?>
+                            <address><?= implode('<br>', array_map('h', $clinic['address'])) ?></address>
+                        <?php else: ?>
+                            <p>The clinic address hasn’t been published yet.</p>
+                        <?php endif; ?>
+                        <?php if ($hasDirections): ?>
+                            <a class="back-link" href="<?= h($directions) ?>">Get directions <span aria-hidden="true">↗</span></a>
+                        <?php endif; ?>
+                    </article>
+                    <article class="public-step">
+                        <h3>Reception</h3>
+                        <?php if ($phone): ?>
+                            <p><a href="tel:<?= h($phone) ?>"><?= h($clinic['reception_phone']) ?></a></p>
+                        <?php endif; ?>
+                        <?php if ($email): ?>
+                            <p><a href="mailto:<?= h($email) ?>"><?= h($email) ?></a></p>
+                        <?php endif; ?>
+                        <?php if (!$phone && !$email): ?>
+                            <p>Reception contact details haven’t been published yet.</p>
+                        <?php endif; ?>
+                    </article>
+                </div>
+            </div>
+        </section>
+    </main>
+<?php require __DIR__ . '/public_footer.php'; ?>
