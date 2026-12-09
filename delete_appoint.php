@@ -1,28 +1,18 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || !isset($_SESSION['role'])){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+
+if (!isset($_SESSION['username']) || !in_array($_SESSION['role'] ?? null, ['admin', 'staff'], true)) {
+    redirect('login.php', 302);
 }
-include 'dbconnect.php';
-if(isset($_GET['appointment_id'])){
-    $id=$_GET['appointment_id'];
-    $sql="DELETE  FROM appointments WHERE appointment_id= ?";
-    $stmt=$conn->prepare($sql);
-    $stmt->bind_param("i",$id);
-    if($stmt->execute()){
-        echo "<script>
-        window.location.href='appoint_edit.php'
-        </script>";
-    }
-    else{
-        echo "<script> 
-        alert('Records were not deleted')
-        </script>";
-    }
-    $stmt->close();
-    $conn->close();
-}else{
-    echo "<script> alert('No appointment id was provided');</script>";
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit;
 }
-?>
+
+requireCsrf();
+$id = recordId($_POST['appointment_id'] ?? null);
+require 'dbconnect.php';
+require __DIR__ . '/bookings.php';
+saveBookingChange($conn, 'DELETE FROM appointments WHERE appointment_id = ?', [$id], 'appoint_view.php');

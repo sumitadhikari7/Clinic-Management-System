@@ -1,175 +1,139 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || !isset($_SESSION['role'])){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+if (!isset($_SESSION['username']) || !in_array($_SESSION['role'] ?? null, ['admin', 'staff'], true)) {
+    redirect('login.php', 302);
 }
+
+require 'dbconnect.php';
+
+$filterField = 'status';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCsrf();
+    $id = recordId($_POST['id'] ?? null);
+    $status = postValue('status');
+    if (!in_array($status, ['cancelled', 'completed'], true)) {
+        http_response_code(422);
+        exit('Invalid status.');
+    }
+
+    $appointment = $conn->execute_query(
+        'SELECT appointment_date, appointment_time FROM appointments WHERE appointment_id = ?',
+        [$id]
+    )->fetch_assoc();
+    if (!$appointment) {
+        http_response_code(404);
+        exit('Appointment not found.');
+    }
+
+    require __DIR__ . '/bookings.php';
+    $date = $appointment['appointment_date'];
+    $time = $appointment['appointment_time'];
+    try {
+        saveAppointment(
+            $conn,
+            'UPDATE appointments SET status = ? WHERE appointment_id = ? AND appointment_date = ? AND appointment_time = ?',
+            [$status, $id, $date, $time],
+            $date,
+            $time,
+            $status,
+            $id
+        );
+        redirect(recordsUrl('appoint_view.php', $filterField));
+    } catch (BookingConflict $conflict) {
+        http_response_code(409);
+        $bookingError = $conflict->getMessage();
+    }
+}
+
+$filterOptions = ['scheduled', 'completed', 'cancelled'];
+$filter = recordFilterValue($filterField);
+$sql = 'SELECT a.*, COALESCE(p.name, a.visitor_name) AS attendee_name, s.name AS doctor_name
+        FROM appointments a
+        LEFT JOIN patients p ON a.patient_id = p.id
+        LEFT JOIN staffs s ON a.doctor = s.staff_id';
+$result = $filter === ''
+    ? $conn->query($sql)
+    : $conn->execute_query($sql . ' WHERE a.status = ?', [$filter]);
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Appointment View</title>
+    <title>Appointments | HealthTrack</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@200..700&display=swap" rel="stylesheet" />
-
-    <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-            font-family: 'Oswald', sans-serif;
-            color: white;
-            background: url(https://www.medigy.com/offering/20449.JPEG) no-repeat center center fixed;
-            background-size: cover;
-        }
-        .welcome {
-            background-color: rgba(255, 255, 255, 0.05);
-            margin: 0 5px;
-            border-radius: 15px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            padding-bottom: 60px;
-            margin-top: 20px;
-        }
-        .heading{
-            text-align:center;
-        }
-
-        .welcome h1 {
-            color: red;
-            background-color:rgba(0, 0, 0, 0.2);
-            border radius:10px;
-            font-weight: 700;
-            text-align: center;
-            padding: 20px 0;
-            text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.5);
-            display:inline-block;
-            margin:0 auto;
-        }
-
-        table {
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 20px;
-            margin: 20px auto 50px auto;
-            font-family: 'Oswald', sans-serif;
-            text-align: center;
-            border-collapse: collapse;
-            width: 90%;
-            max-width: 900px;
-        }
-
-        table th {
-            background-color: red;
-            padding: 10px;
-        }
-
-        table td {
-            padding: 10px;
-        }
-
-        tr:nth-child(even) {
-            background-color: rgba(90, 10, 249, 0.2);
-        }
-
-        #fil{
-            margin-left:10px;
-            color:blue;
-            font-size:20px;
-            font-weight:bold;
-        }
-        #filter{
-            background-color:aqua;
-            font-family: 'Oswald', sans-serif;
-            font-weight: 700;
-            height:30px;
-        }
-
-    </style>
 </head>
 
 <body>
     <?php include 'navbar.php'; ?>
-    <div class="main">
-        <div class="welcome">
-            <div class="heading">
-                <h1>Appointments List</h1>
+    <main class="main list-page" id="main-content" tabindex="-1">
+        <header class="page-heading">
+            <h1>Appointments</h1>
+            <div class="page-heading__actions">
+                <a class="button button--secondary" href="booking_review.php">Online bookings</a>
+                <a class="button button--primary" href="appoint.php"><span aria-hidden="true">+</span> Schedule appointment</a>
             </div>
-            <form action="" method="GET">
-                <label for="filter" id="fil">Filter by Status:</label>
-                <select name="status" id="filter">
-                    <option value=""<?php if(!isset($_GET['status'])|| $_GET['status']=='') echo 'selected';?>>All</option>
-                    <option value="scheduled"<?php if(isset($_GET['status'])&&$_GET['status']=='scheduled') echo 'selected';?>>Scheduled</option>
-                    <option value="completed"<?php if(isset($_GET['status'])&&$_GET['status']=='completed') echo 'selected';?>>Completed</option>
-                    <option value="cancelled"<?php if(isset($_GET['status'])&&$_GET['status']=='cancelled') echo 'selected';?>>Cancelled</option>
-                </select>
-                <script>
-                    document.getElementById("filter").addEventListener("change",function(){
-                        this.form.submit();
-                    });
-                </script>
-            </form>
-            <table cellpadding="7">
-                <tr>
-                    <th>Appointment ID</th>
-                    <th>Patient</th>
-                    <th>Doctor</th>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Status</th>
+        </header>
+        <?php if (isset($bookingError)): ?>
+            <p class="form-alert booking-summary" role="alert"><?= h($bookingError) ?></p>
+        <?php endif; ?>
+        <?php require 'record_filter.php'; ?>
+        <div class="table-frame" tabindex="0" role="region" aria-label="Appointments table">
+            <table class="records-table" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader">ID</th>
+                        <th scope="col" role="columnheader">Name</th>
+                        <th scope="col" role="columnheader">Doctor</th>
+                        <th scope="col" role="columnheader">Date</th>
+                        <th scope="col" role="columnheader">Time</th>
+                        <th scope="col" role="columnheader">Status</th>
+                        <th scope="col" role="columnheader">Actions</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                <?php foreach ($result as $row): ?>
+                <tr role="row">
+                    <td role="cell"><span class="cell-label" aria-hidden="true">ID</span><?php echo h($row['appointment_id']);?></td>
+                    <td role="cell" class="record-name"><span class="cell-label" aria-hidden="true">Name</span><?= h($row['attendee_name']) ?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Doctor</span><?php echo h($row['doctor_name'] ?? 'Unassigned');?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Date</span><?php echo h($row['appointment_date']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Time</span><?php echo h($row['appointment_time']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Status</span><?= statusBadge($row['status']) ?></td>
+                    <td role="cell" class="actions-cell"><span class="cell-label" aria-hidden="true">Actions</span>
+                        <div class="cell-actions">
+                            <a class="edit" href="updt_appoint.php?appointment_id=<?php echo h($row['appointment_id']); ?>">Edit</a>
+                            <form method="post" onsubmit="return confirm('Cancel this appointment?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="id" value="<?= h($row['appointment_id']) ?>">
+                                <button type="submit" class="cancel" name="status" value="cancelled"
+                                    <?= $row['status'] === 'cancelled' ? 'disabled' : '' ?>>Cancel</button>
+                            </form>
+                            <form method="post" onsubmit="return confirm('Mark this appointment as completed?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="id" value="<?= h($row['appointment_id']) ?>">
+                                <button type="submit" class="complete" name="status" value="completed"
+                                    <?= $row['status'] === 'completed' ? 'disabled' : '' ?>>Complete</button>
+                            </form>
+                            <form method="post" action="delete_appoint.php" onsubmit="return confirm('Delete this appointment?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="appointment_id" value="<?= h($row['appointment_id']) ?>">
+                                <button type="submit" class="delete">Delete</button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
-                <?php
-                    include 'dbconnect.php';
-                    $status_filter = $_GET['status'] ?? '';
-                    // if status_fikter exists it uses its value otherwise uses empty ''.
-
-                    if ($status_filter !== '') {
-                        $sql = "SELECT 
-                                a.*, 
-                                p.name AS patient_name, 
-                                s.name AS doctor_name 
-                                FROM appointments a
-                                JOIN patients p ON a.patient_id = p.id
-                                JOIN staffs s ON a.doctor = s.staff_id
-                                WHERE a.status = '$status_filter'";
-                    } else {
-                        $sql = "SELECT 
-                                a.*, 
-                                p.name AS patient_name, 
-                                s.name AS doctor_name 
-                                FROM appointments a
-                                JOIN patients p ON a.patient_id = p.id
-                                JOIN staffs s ON a.doctor = s.staff_id";
-                    }
-
-                    $result=mysqli_query($conn,$sql);
-                    if (!$result) {
-                        die("Query failed: " . mysqli_error($conn));
-                    }
-                    $num=mysqli_num_rows($result);
-
-                    if($num>0){
-                        while ($row=mysqli_fetch_assoc($result))
-                        {
-                ?>
-                <tr>
-                    <td><?php echo $row['appointment_id'];?></td>
-                    <td><?php echo $row['patient_name'];?></td>
-                    <td><?php echo $row['doctor_name'];?></td>
-                    <td><?php echo $row['appointment_date'];?></td>
-                    <td><?php echo $row['appointment_time'];?></td>
-                    <td><?php echo $row['status'];?></td>
-
-                </tr>
-                <?php
-                        }
-                    }
-                ?>
-                
+                <?php endforeach; ?>
+                <?php if ($result->num_rows === 0): ?>
+                    <tr role="row"><td class="empty-table" colspan="7" role="cell">No matching records.</td></tr>
+                <?php endif; ?>
+                </tbody>
             </table>
         </div>
-    </div>
-
+    </main>
 </body>
 </html>
