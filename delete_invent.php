@@ -1,31 +1,17 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || !isset($_SESSION['role'])){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+
+if (!isset($_SESSION['username']) || !in_array($_SESSION['role'] ?? null, ['admin', 'staff'], true)) {
+    redirect('login.php', 302);
 }
-include 'dbconnect.php';
-if(isset($_GET['item_id'])){
-    $id=$_GET['item_id'];
-    $sql="DELETE from inventory WHERE item_id=?";
-    $stmt=$conn->prepare($sql);
-    $stmt->bind_param("i",$id);
-    if($stmt->execute()){
-        echo "<script>
-        window.location.href='inventory_edit.php'
-        </script>";
-    }
-    else{
-        echo "<script>
-        alert('Records were not deleted')
-        </script>";
-    }
-    $stmt->close();
-    $conn->close();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit;
 }
-else{
-    echo "<script>
-    alert('No item id is provided')
-    </script>";
-}
-?>
+
+requireCsrf();
+$id = recordId($_POST['item_id'] ?? null);
+require 'dbconnect.php';
+saveRecord($conn, 'DELETE FROM inventory WHERE item_id = ?', [$id], 'inventory_view.php');

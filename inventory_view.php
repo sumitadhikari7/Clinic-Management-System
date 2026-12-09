@@ -1,172 +1,107 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || !isset($_SESSION['role'])){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+if (!isset($_SESSION['username']) || !in_array($_SESSION['role'] ?? null, ['admin', 'staff'], true)) {
+    redirect('login.php', 302);
 }
+require 'dbconnect.php';
+
+$filterField = 'status';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCsrf();
+    $id = recordId($_POST['item_id'] ?? null);
+    $status = postValue('status');
+    if (!in_array($status, ['Available', 'Low Stock', 'Expired'], true)) {
+        http_response_code(422);
+        exit('Invalid status.');
+    }
+
+    saveRecord($conn, 'UPDATE inventory SET status = ? WHERE item_id = ?', [$status, $id], recordsUrl('inventory_view.php', $filterField));
+}
+
+$filterOptions = ['Available', 'Low Stock', 'Expired'];
+$filter = recordFilterValue($filterField);
+$sql = 'SELECT * FROM inventory';
+$result = $filter === ''
+    ? $conn->query($sql)
+    : $conn->execute_query($sql . ' WHERE status = ?', [$filter]);
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Appointment View</title>
+    <title>Inventory | HealthTrack</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@200..700&display=swap" rel="stylesheet" />
-
-    <style>
-        html,
-        body {
-            margin: 0;
-            padding: 0;
-            font-family: 'Oswald', sans-serif;
-            color: white;
-            background-image: url(https://img.freepik.com/premium-vector/professional-medical-inventory-hospital-with-first-aid-thermometer_906149-68773.jpg?w=2000);
-            background-size: cover;
-        }
-        .welcome {
-            background-color: rgba(255, 255, 255, 0.05);
-            margin: 0 5px;
-            border-radius: 15px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            padding-bottom: 60px;
-            margin-top: 20px;
-        }
-
-        .heading{
-            text-align:center;
-        }
-
-        .welcome h1 {
-            color: red;
-            background-color:rgba(0, 0, 0, 0.2);
-            border radius:10px;
-            font-weight: 700;
-            text-align: center;
-            padding: 20px 0;
-            text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.5);
-            display:inline-block;
-            margin:0 auto;
-        }
-
-        table {
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 20px;
-            margin: 20px auto 50px auto;
-            font-family: 'Oswald', sans-serif;
-            text-align: center;
-            border-collapse: collapse;
-            width: 90%;
-            max-width: 900px;
-        }
-
-        table th {
-            background-color: red;
-            padding: 10px;
-        }
-
-        table td {
-            padding: 10px;
-        }
-
-        tr:nth-child(even) {
-            background-color: rgba(90, 10, 249, 0.2);
-        }
-        .heading{
-            text-align:center;
-        }
-        #filter{
-            background-color:aqua;
-            font-family: 'Oswald', sans-serif;
-            font-weight: 700;
-            height:30px;
-        }
-        #fil{
-            margin-left:10px;
-            color:blue;
-            font-size:20px;
-            font-weight:bold;
-        }
-
-    </style>
 </head>
 
 <body>
     <?php include 'navbar.php'; ?>
-    <div class="main">
-        <div class="welcome">
-            <div class="heading">
-                <h1>Inventory List</h1>
-            </div>
-            <form action="" method="GET">
-                <label for="filter" id="fil">Filter By Status</label>
-                <select name="status" id="filter">
-                    <option value=""<?php if(!isset($_GET['status'])|| $_GET['status']=='') echo 'selected';?>>All</option>
-                    <option value="Available"<?php if(isset($_GET['status'])&&$_GET['status']=='Available') echo 'selected';?>>Available</option>
-                    <option value="Low Stock"<?php if(isset($_GET['status'])&&$_GET['status']=='Low Stock') echo 'selected';?>>Low Stock</option>
-                    <option value="Expired"<?php if(isset($_GET['status'])&&$_GET['status']=='Expired') echo 'selected';?>>Expired</option>
-                </select>
-                <script>
-                        document.getElementById("filter").addEventListener("change", function(){
-                            this.form.submit();
-                        })
-                </script>
-            </form>
-            <table cellpadding="7">
-                <tr>
-                    <th>Item ID</th>
-                    <th>Item Name</th>
-                    <th>Category</th>
-                    <th>Quantity</th>
-                    <th>Expiry Date</th>
-                    <th>Supplier Name</th>
-                    <th>Received On</th>
-                    <th>Status</th>
+    <main class="main list-page" id="main-content" tabindex="-1">
+        <header class="page-heading">
+            <h1>Inventory</h1>
+            <a class="button button--primary" href="inventory.php"><span aria-hidden="true">+</span> Add item</a>
+        </header>
+        <?php require 'record_filter.php'; ?>
+        <div class="table-frame" tabindex="0" role="region" aria-label="Inventory table">
+            <table class="records-table" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader">ID</th>
+                        <th scope="col" role="columnheader">Item Name</th>
+                        <th scope="col" role="columnheader">Category</th>
+                        <th scope="col" role="columnheader">Quantity</th>
+                        <th scope="col" role="columnheader">Expiry Date</th>
+                        <th scope="col" role="columnheader">Supplier Name</th>
+                        <th scope="col" role="columnheader">Received On</th>
+                        <th scope="col" role="columnheader">Status</th>
+                        <th scope="col" role="columnheader">Actions</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                <?php foreach ($result as $row): ?>
+                <tr role="row">
+                    <td role="cell"><span class="cell-label" aria-hidden="true">ID</span><?php echo h($row['item_id']);?></td>
+                    <td role="cell" class="record-name"><span class="cell-label" aria-hidden="true">Item Name</span><?php echo h($row['item_name']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Category</span><?php echo h($row['category']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Quantity</span><?php echo h($row['quantity']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Expiry Date</span><?php echo h($row['expiry_date'] ?: '—');?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Supplier Name</span><?php echo h($row['supplier_name']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Received On</span><?php echo h($row['received_on']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Status</span>
+                        <form action="" method="POST">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="item_id" value="<?php echo h($row['item_id']);?>">
+                            <select name="status" aria-label="Status" onchange="this.form.submit()" >
+                                <option value="Available" <?php if(strcasecmp($row['status'], 'Available') === 0) echo 'selected';?>>Available</option>
+                                <option value="Expired" <?php if($row['status']=='Expired') echo 'selected';?>>Expired</option>
+                                <option value="Low Stock" <?php if($row['status']=='Low Stock') echo 'selected';?>>Low Stock</option>
+                            </select>
+                        </form>
+                    </td>
+                    <td role="cell" class="actions-cell"><span class="cell-label" aria-hidden="true">Actions</span>
+                        <div class="cell-actions">
+                            <a class="edit" href="updt_inventory.php?item_id=<?php echo h($row['item_id']); ?>">Edit</a>
+                            <form method="post" action="delete_invent.php" onsubmit="return confirm('Delete this inventory item?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="item_id" value="<?= h($row['item_id']) ?>">
+                                <button type="submit" class="dlt">Delete</button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
-
-                <?php
-                    include 'dbconnect.php';
-                    $status_filter = $_GET['status'] ?? '';
-                    if($status_filter!==''){
-                        $sql="Select * from inventory
-                        WHERE inventory.status='$status_filter'";
-                    }
-                    else{
-                        $sql="Select * from inventory";
-                    }
-                    $result=mysqli_query($conn,$sql);
-                    if(!$result){
-                        die("Query Failed: ".mysqli_error($conn));
-                    }
-                    $num=mysqli_num_rows($result);
-
-                    if($num>0){
-                        while($row = mysqli_fetch_assoc($result))
-                    {
-                ?>
-
-                <tr>
-                    <td><?php echo $row['item_id'];?></td>
-                    <td><?php echo $row['item_name'];?></td>
-                    <td><?php echo $row['category'];?></td>
-                    <td><?php echo $row['quantity'];?></td>
-                    <td><?php echo $row['expiry_date'];?></td>
-                    <td><?php echo $row['supplier_name'];?></td>
-                    <td><?php echo $row['received_on'];?></td>
-                    <td><?php echo $row['status'];?></td>
-                
-                </tr>
-                <?php
-            }
-        }
-    ?>
-
+                <?php endforeach; ?>
+                <?php if ($result->num_rows === 0): ?>
+                    <tr role="row"><td class="empty-table" colspan="9" role="cell">No matching records.</td></tr>
+                <?php endif; ?>
+                </tbody>
             </table>
         </div>
-    </div>
+    </main>
 </body>
 
 </html>

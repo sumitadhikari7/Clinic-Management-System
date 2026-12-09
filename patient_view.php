@@ -1,180 +1,108 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || !isset($_SESSION['role'])){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+if (!isset($_SESSION['username']) || !in_array($_SESSION['role'] ?? null, ['admin', 'staff'], true)) {
+    redirect('login.php', 302);
 }
+require 'dbconnect.php';
+
+$filterField = 'status';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCsrf();
+    $id = recordId($_POST['id'] ?? null);
+    $status = postValue('status');
+    if (!in_array($status, ['discharged'], true)) {
+        http_response_code(422);
+        exit('Invalid status.');
+    }
+
+    saveRecord($conn, 'UPDATE patients SET status = ? WHERE id = ?', [$status, $id], recordsUrl('patient_view.php', $filterField));
+}
+
+$filterOptions = ['active', 'inactive', 'discharged', 'deceased'];
+$filter = recordFilterValue($filterField);
+$sql = 'SELECT * FROM patients';
+$result = $filter === ''
+    ? $conn->query($sql)
+    : $conn->execute_query($sql . ' WHERE status = ?', [$filter]);
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Patient View</title>
+    <title>Patient records | HealthTrack</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@200..700&display=swap" rel="stylesheet" />
-    <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background-image: url(https://medicaldialogues.in/h-upload/2022/12/09/193335-alcohol-withdrawal-syndrome.jpg);
-            background-size: cover;
-            background-repeat: no-repeat;
-            color: white;
-            background-attachment: fixed;
-            padding-bottom: 20px;
-            font-family: 'Oswald', sans-serif;
-        }
-
-        .welcome {
-            background-color: rgba(255, 255, 255, 0.05);
-            height: auto;
-            margin: 0 5px;
-            border-radius: 15px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            padding-bottom: 60px;
-        }
-
-        .heading{
-            text-align:center;
-        }
-
-        .welcome h1 {
-            color: red;
-            background-color:rgba(0, 0, 0, 0.2);
-            border radius:10px;
-            font-weight: 700;
-            text-align: center;
-            padding: 20px 0;
-            text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.5);
-            display:inline-block;
-            margin:0 auto;
-        }
-
-        table {
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 20px;
-            margin: 20px auto 50px auto;
-            font-family: 'Oswald', sans-serif;
-            text-align: center;
-            border-collapse: collapse;
-        }
-
-        table th {
-            background-color: red;
-        }
-
-        tr:nth-child(even) {
-            background-color: rgba(90, 10, 249, 0.2);
-        }
-
-        table caption {
-            font-size: 40px;
-            color: chartreuse;
-            margin-bottom: 15px;
-        }
-        #filter{
-            background-color:aqua;
-            font-family: 'Oswald', sans-serif;
-            font-weight: 700;
-            height:30px;
-        }
-        #fil{
-            margin-left:10px;
-            color:blue;
-            font-size:20px;
-            font-weight:bold;
-        }
-
-    </style>
 </head>
 
 <body>
     <?php include 'navbar.php'; ?>
-
-    <div class="main">
-        <div class="welcome">
-            <div class="heading">
-                <h1>Patient Records</h1>
-            </div>
-            <form action="" method="GET">
-                <label for="filter" id="fil">Filter by Status:</label>
-                <select name="status" id="filter">
-                    <option value=""<?php if(!isset($_GET['status'])|| $_GET['status']=='') echo 'selected';?>>All</option>
-                    <option value="active"<?php if(isset($_GET['status'])&&$_GET['status']=='active') echo 'selected';?>>Active</option>
-                    <option value="inactive"<?php if(isset($_GET['status'])&&$_GET['status']=='inactive') echo 'selected';?>>Inactive</option>
-                    <option value="discharged"<?php if(isset($_GET['status'])&&$_GET['status']=='discharged') echo 'selected';?>>Discharged</option>
-                    <option value="deceased"<?php if(isset($_GET['status'])&&$_GET['status']=='deceased') echo 'selected';?>>Deceased</option>
-                </select>
-                <script>
-                    document.getElementById("filter").addEventListener("change",function(){
-                        this.form.submit();
-                    });
-                </script>
-            </form>
-            <table cellpadding="7">
-                <tr>
-                    <th>Patient ID</th>
-                    <th>Full Name</th>
-                    <th>Age</th>
-                    <th>Gender</th>
-                    <th>Address</th>
-                    <th>Phone Number</th>
-                    <th>Visit Date</th>
-                    <th>Diagnosis</th>
-                    <th>Medication</th>
-                    <th>Follow-up Date</th>
-                    <th>Status</th>
+    <main class="main list-page" id="main-content" tabindex="-1">
+        <header class="page-heading">
+            <h1>Patient records</h1>
+            <a class="button button--primary" href="patient.php"><span aria-hidden="true">+</span> Add patient</a>
+        </header>
+        <?php require 'record_filter.php'; ?>
+        <div class="table-frame" tabindex="0" role="region" aria-label="Patient records table">
+            <table class="records-table" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader">ID</th>
+                        <th scope="col" role="columnheader">Full Name</th>
+                        <th scope="col" role="columnheader">Age</th>
+                        <th scope="col" role="columnheader">Gender</th>
+                        <th scope="col" role="columnheader">Address</th>
+                        <th scope="col" role="columnheader">Phone Number</th>
+                        <th scope="col" role="columnheader">Visit Date</th>
+                        <th scope="col" role="columnheader">Diagnosis</th>
+                        <th scope="col" role="columnheader">Medication</th>
+                        <th scope="col" role="columnheader">Follow-up Date</th>
+                        <th scope="col" role="columnheader">Status</th>
+                        <th scope="col" role="columnheader">Actions</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                <?php foreach ($result as $row): ?>
+                <tr role="row">
+                    <td role="cell"><span class="cell-label" aria-hidden="true">ID</span><?php echo h($row['id']);?></td>
+                    <td role="cell" class="record-name"><span class="cell-label" aria-hidden="true">Full Name</span><?php echo h($row['name']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Age</span><?php echo h($row['age']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Gender</span><?php echo h($row['gender']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Address</span><?php echo h($row['address']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Phone Number</span><?php echo h($row['phone']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Visit Date</span><?php echo h($row['visit_date']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Diagnosis</span><?php echo h($row['diagnosis']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Medication</span><?php echo h($row['medication']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Follow-up Date</span><?php echo h($row['followup_date'] ?: '—');?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Status</span><?= statusBadge($row['status']) ?></td>
+                    <td role="cell" class="actions-cell"><span class="cell-label" aria-hidden="true">Actions</span>
+                        <div class="cell-actions">
+                            <a class="edit" href="updt_patient.php?id=<?php echo h($row['id']); ?>">Edit</a>
+                            <form method="post" onsubmit="return confirm('Discharge this patient?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="id" value="<?= h($row['id']) ?>">
+                                <button type="submit" class="discharge" name="status" value="discharged"
+                                    <?= $row['status'] === 'discharged' ? 'disabled' : '' ?>>Discharge</button>
+                            </form>
+                            <form method="post" action="delete_patient.php" onsubmit="return confirm('Delete this patient record?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="id" value="<?= h($row['id']) ?>">
+                                <button type="submit" class="delete">Delete</button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
-
-                <?php
-                    include 'dbconnect.php';
-                    $status_filter = $_GET['status'] ?? '';
-                    // if status_fikter exists it uses its value otherwise uses empty ''.
-
-                    if ($status_filter !== '') {
-                        $sql = "Select * from patients
-                                WHERE patients.status = '$status_filter'";
-                    } else {
-                        $sql = "SELECT * from patients";
-                    }
-
-                    $result=mysqli_query($conn,$sql);
-                    if (!$result) {
-                        die("Query failed: " . mysqli_error($conn));
-                    }
-                    $num=mysqli_num_rows($result);
-
-                    if($num>0){
-                        while ($row=mysqli_fetch_assoc($result))
-                    {
-                ?>
-                <tr>
-                    <td><?php echo $row['id'];?></td>
-                    <td><?php echo $row['name'];?></td>
-                    <td><?php echo $row['age'];?></td>
-                    <td><?php echo $row['gender'];?></td>
-                    <td><?php echo $row['address'];?></td>
-                    <td><?php echo $row['phone'];?></td>
-                    <td><?php echo $row['visit_date'];?></td>
-                    <td><?php echo $row['diagnosis'];?></td>
-                    <td><?php echo $row['medication'];?></td>
-                    <td><?php echo $row['followup_date'];?></td>
-                    <td><?php echo $row['status'];?></td>
-                </tr>
-                <?php
-            }
-        }
-    ?>
-
+                <?php endforeach; ?>
+                <?php if ($result->num_rows === 0): ?>
+                    <tr role="row"><td class="empty-table" colspan="12" role="cell">No matching records.</td></tr>
+                <?php endif; ?>
+                </tbody>
             </table>
         </div>
-    </div>
+    </main>
 </body>
 </html>

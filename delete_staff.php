@@ -1,28 +1,17 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || ($_SESSION['role']!=='admin')){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+
+if (!isset($_SESSION['username']) || ($_SESSION['role'] ?? null) !== 'admin') {
+    redirect('login.php', 302);
 }
-include 'dbconnect.php';
-if(isset($_GET['staff_id'])){
-    $id=$_GET['staff_id'];
-    $sql="DELETE FROM staffs WHERE staff_id= ?";
-    $stmt=$conn->prepare($sql);
-    $stmt->bind_param("i",$id);
-    if($stmt->execute()){
-        echo "<script>
-        window.location.href='staff_edit.php'
-        </script>";
-    }
-    else{
-        echo "<script> 
-        alert('Records were not deleted')
-        </script>";
-    }
-    $stmt->close();
-    $conn->close();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit;
 }
-else{
-    echo "<script> alert('No staff id was provided');</script>";
-}
+
+requireCsrf();
+$id = recordId($_POST['staff_id'] ?? null);
+require 'dbconnect.php';
+saveRecord($conn, 'DELETE FROM staffs WHERE staff_id = ?', [$id], 'staff_view.php');

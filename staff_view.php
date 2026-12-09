@@ -1,194 +1,114 @@
 <?php
 session_start();
-if(!isset($_SESSION['username']) || $_SESSION['role']!=='admin'){
-    header("Location: login.php");
-    exit();
+require_once 'app.php';
+if (!isset($_SESSION['username']) || ($_SESSION['role'] ?? null) !== 'admin') {
+    redirect('login.php', 302);
 }
+require 'dbconnect.php';
+
+$filterField = 'role';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCsrf();
+    $id = recordId($_POST['staff_id'] ?? null);
+    $status = postValue('status');
+    if (!in_array($status, ['Available', 'On Leave'], true)) {
+        http_response_code(422);
+        exit('Invalid status.');
+    }
+
+    saveRecord($conn, 'UPDATE staffs SET status = ? WHERE staff_id = ?', [$status, $id], recordsUrl('staff_view.php', $filterField));
+}
+
+$filterOptions = ['Doctor', 'Nurse', 'Pharmacist', 'Receptionist', 'Cleaner'];
+$filter = recordFilterValue($filterField);
+$sql = 'SELECT staffs.*, EXISTS (SELECT 1 FROM staff_photos WHERE staff_photos.staff_id = staffs.staff_id) AS has_photo
+        FROM staffs';
+$result = $filter === ''
+    ? $conn->query($sql)
+    : $conn->execute_query($sql . ' WHERE role = ?', [$filter]);
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Staffs</title>
+    <title>Staff records | HealthTrack</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@200..700&display=swap" rel="stylesheet">
-
-    <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background-image: url(https://i.pinimg.com/originals/82/19/9e/82199ef2f8dce12e20693f1d18d1bc7d.jpg);
-            background-size: cover;
-            background-repeat: no-repeat;
-            color: white;
-            background-attachment: fixed;
-            padding-bottom: 20px;
-            font-family: 'Oswald', sans-serif;
-        }
-        .welcome {
-            background-color: rgba(255, 255, 255, 0.05);
-            height: auto;
-            margin: 0 5px;
-            border-radius: 15px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            padding-bottom: 60px;
-        }
-
-        .heading{
-            text-align:center;
-        }
-
-        .welcome h1 {
-            color: red;
-            background-color:rgba(0, 0, 0, 0.2);
-            border radius:10px;
-            font-weight: 700;
-            text-align: center;
-            padding: 20px 0;
-            text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.5);
-            display:inline-block;
-            margin:0 auto;
-        }
-
-        table {
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 20px;
-            margin: 20px auto 50px auto;
-            font-family: 'Oswald', sans-serif;
-            text-align: center;
-            border-collapse: collapse;
-        }
-
-        table th {
-            background-color: red;
-        }
-
-        tr:nth-child(even) {
-            background-color: rgba(90, 10, 249, 0.2);
-        }
-
-        table caption {
-            font-size: 40px;
-            color: chartreuse;
-            margin-bottom: 15px;
-        }
-
-        .active {
-            background-color: green;
-            border-radius: 10px;
-            padding: 5px 10px;
-            font-size: 16px;
-            font-weight: 700;
-            display: block;
-            text-align: left;
-            padding-left: 19px;
-            user-select: none;
-        }
-
-        .leave {
-            background-color: yellow;
-            color: black;
-            border-radius: 10px;
-            padding: 5px 10px;
-            font-size: 16px;
-            font-weight: 700;
-            display: inline-block;
-            user-select: none;
-        }
-        #filter{
-            background-color:aqua;
-            font-family: 'Oswald', sans-serif;
-            font-weight: 700;
-            height:30px;
-        }
-        #fil{
-            margin-left:10px;
-            color:blue;
-            font-size:20px;
-            font-weight:bold;
-        }
-
-    </style>
 </head>
 
 <body>
     <?php include 'navbar.php'; ?>
-    <div class="main">
-        <div class="welcome">
-            <div class="heading">
-                <h1>Staff Records</h1>
-            </div>
-            <form action="" method="GET">
-                <label for="filter" id="fil">Filter By Role</label>
-                <select name="role" id="filter">
-                    <option value=""<?php if(!isset($_GET['role'])|| $_GET['role']=='') echo 'selected';?>>All</option>
-                    <option value="Doctor"<?php if(isset($_GET['role'])&&$_GET['role']=='Doctor') echo 'selected';?>>Doctor</option>
-                    <option value="Nurse"<?php if(isset($_GET['role'])&&$_GET['role']=='Nurse') echo 'selected';?>>Nurse</option>
-                    <option value="Pharmacist"<?php if(isset($_GET['role'])&&$_GET['role']=='Pharmacist') echo 'selected';?>>Pharmacist</option>
-                    <option value="Receptionist"<?php if(isset($_GET['role'])&&$_GET['role']=='Receptionist') echo 'selected';?>>Receptionist</option>
-                    <option value="Cleaner"<?php if(isset($_GET['role'])&&$_GET['role']=='Cleaner') echo 'selected';?>>Cleaner</option>
-                </select>
-                <script>
-                        document.getElementById("filter").addEventListener("change", function(){
-                            this.form.submit();
-                        })
-                    </script>
-            </form>
-            <table cellpadding="7">
-                <tr>
-                    <th>Staff ID</th>
-                    <th>Name</th>
-                    <th>Role</th>
-                    <th>Department</th>
-                    <th>Contact</th>
-                    <th>Email</th>
-                    <th>Joined On</th>
-                    <th>Status</th>
+    <main class="main list-page" id="main-content" tabindex="-1">
+        <header class="page-heading">
+            <h1>Staff records</h1>
+            <a class="button button--primary" href="staff.php"><span aria-hidden="true">+</span> Add staff member</a>
+        </header>
+        <?php require 'record_filter.php'; ?>
+        <div class="table-frame" tabindex="0" role="region" aria-label="Staff records table">
+            <table class="records-table" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader">ID</th>
+                        <th scope="col" role="columnheader">Name</th>
+                        <th scope="col" role="columnheader">Role</th>
+                        <th scope="col" role="columnheader">Department</th>
+                        <th scope="col" role="columnheader">Contact</th>
+                        <th scope="col" role="columnheader">Email</th>
+                        <th scope="col" role="columnheader">Joined On</th>
+                        <th scope="col" role="columnheader">Status</th>
+                        <th scope="col" role="columnheader">Actions</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                <?php foreach ($result as $row): ?>
+                <tr role="row">
+                    <td role="cell"><span class="cell-label" aria-hidden="true">ID</span><?php echo h($row['staff_id']);?></td>
+                    <td role="cell" class="record-name"><span class="cell-label" aria-hidden="true">Name</span>
+                        <span class="staff-identity">
+                            <?php if ($row['has_photo']): ?>
+                                <img class="staff-photo" src="staff_photo.php?staff_id=<?= h($row['staff_id']) ?>" alt="" loading="lazy">
+                            <?php endif; ?>
+                            <?= h($row['name']) ?>
+                        </span>
+                    </td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Role</span><?php echo h($row['role']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Department</span><?php echo h($row['department'] ?: '—');?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Contact</span><?php echo h($row['contact']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Email</span><?php echo h($row['email']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Joined On</span><?php echo h($row['joined']);?></td>
+                    <td role="cell"><span class="cell-label" aria-hidden="true">Status</span>
+                        <form method="POST">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="staff_id" value="<?php echo h($row['staff_id']); ?>">
+                            <select name="status" aria-label="Status" onchange="this.form.submit()">
+                                <option value="Available" <?php if($row['status'] == 'Available') echo 'selected'; ?>>Available</option>
+                                <option value="On Leave" <?php if($row['status'] == 'On Leave') echo 'selected'; ?>>On Leave</option>
+                            </select>
+                        </form>
+                    </td>
+                    <td role="cell" class="actions-cell"><span class="cell-label" aria-hidden="true">Actions</span>
+                        <div class="cell-actions">
+                            <a class="edit" href="updt_staff.php?staff_id=<?php echo h($row['staff_id']); ?>">Edit</a>
+                            <form method="post" action="delete_staff.php" onsubmit="return confirm('Delete this staff record?')">
+                                <?= csrfField() ?>
+                                <input type="hidden" name="staff_id" value="<?= h($row['staff_id']) ?>">
+                                <button type="submit" class="delete">Delete</button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
-                <?php
-                    include 'dbconnect.php';
-                    $role_filter = $_GET['role'] ?? '';
-                    if($role_filter!==''){
-                        $sql="Select * from staffs
-                        WHERE staffs.role='$role_filter'";
-                    }
-                    else{
-                        $sql="Select * from staffs";
-                    }
-                    $result=mysqli_query($conn,$sql);
-                    if(!$result){
-                        die("Query Failed: ".mysqli_error($conn));
-                    }
-                    $num=mysqli_num_rows($result);
-
-                    if($num>0){
-                        while($row = mysqli_fetch_assoc($result))
-                    {
-                ?>
-                <tr>
-                    <td><?php echo $row['staff_id'];?></td>
-                    <td><?php echo $row['name'];?></td>
-                    <td><?php echo $row['role'];?></td>
-                    <td><?php echo $row['department'];?></td>
-                    <td><?php echo $row['contact'];?></td>
-                    <td><?php echo $row['email'];?></td>
-                    <td><?php echo $row['joined'];?></td>
-                    <td><?php echo $row['status'];?></td>
-                </tr>
-                <?php
-            }
-        }
-    ?>
+                <?php endforeach; ?>
+                <?php if ($result->num_rows === 0): ?>
+                    <tr role="row"><td class="empty-table" colspan="9" role="cell">No matching records.</td></tr>
+                <?php endif; ?>
+                </tbody>
             </table>
         </div>
-    </div>
+    </main>
 </body>
 
 </html>
