@@ -29,11 +29,16 @@ SET time_zone = "+00:00";
 
 CREATE TABLE `appointments` (
   `appointment_id` int(11) NOT NULL,
-  `patient_id` int(11) NOT NULL,
+  `patient_id` int(11) DEFAULT NULL,
+  `visitor_name` varchar(100) DEFAULT NULL,
   `doctor` int(11) DEFAULT NULL,
   `appointment_date` date NOT NULL,
   `appointment_time` time NOT NULL,
-  `status` enum('scheduled','completed','cancelled') NOT NULL
+  `status` enum('scheduled','completed','cancelled') NOT NULL,
+  `booking_slot_id` int unsigned DEFAULT NULL,
+  `booking_request_revision` int unsigned DEFAULT NULL,
+  `booking_phone` varchar(24) DEFAULT NULL,
+  UNIQUE KEY `uq_appointment_booking_request` (`booking_slot_id`, `booking_request_revision`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -78,7 +83,7 @@ CREATE TABLE `inventory` (
   `item_name` varchar(100) NOT NULL,
   `category` varchar(50) NOT NULL,
   `quantity` int(11) NOT NULL,
-  `expiry_date` date NOT NULL,
+  `expiry_date` date DEFAULT NULL,
   `supplier_name` varchar(100) NOT NULL,
   `received_on` date NOT NULL,
   `status` varchar(20) NOT NULL
@@ -90,13 +95,13 @@ CREATE TABLE `inventory` (
 
 INSERT INTO `inventory` (`item_id`, `item_name`, `category`, `quantity`, `expiry_date`, `supplier_name`, `received_on`, `status`) VALUES
 (1, 'Aspirin', 'First Aid', 1200, '2031-06-15', 'MedSupply Pvt Ltd', '2025-06-01', 'Available'),
-(2, 'Bandage', 'Equipment', 40, '0000-00-00', 'Hans Pvt Ltd', '2025-07-15', 'Low Stock'),
+(2, 'Bandage', 'Equipment', 40, NULL, 'Hans Pvt Ltd', '2025-07-15', 'Low Stock'),
 (3, 'Flexon', 'Medicine', 300, '2029-11-24', 'PharmaExpress', '2025-05-08', 'Available'),
 (4, 'Daptomycin', 'Antibiotics', 500, '2028-11-25', 'Pharma X Nepal', '2025-07-30', 'available'),
 (5, 'Hep B', 'Vaccine', 20, '2027-10-14', 'Merck & Co.', '2025-07-10', 'Low Stock'),
 (7, 'Ciprofloxanin', 'Antibiotics', 50, '2028-10-17', 'PharmaExpress', '2025-07-17', 'Low Stock'),
 (8, 'Ibuprofen', 'Medicine', 50, '2026-07-17', 'MedSupply Pvt Ltd', '2025-06-01', 'Low Stock'),
-(9, 'Thermometer', 'Equipments', 900, '0000-00-00', 'Hans Pvt Ltd', '2025-07-17', 'Available'),
+(9, 'Thermometer', 'Equipments', 900, NULL, 'Hans Pvt Ltd', '2025-07-17', 'Available'),
 (10, 'Amoxicillin', 'Antibiotics', 100, '2025-07-02', 'PharmaExpress', '2022-02-17', 'Expired');
 
 -- --------------------------------------------------------
@@ -115,7 +120,7 @@ CREATE TABLE `patients` (
   `visit_date` date NOT NULL,
   `diagnosis` varchar(100) NOT NULL,
   `medication` varchar(100) NOT NULL,
-  `followup_date` date NOT NULL,
+  `followup_date` date DEFAULT NULL,
   `status` varchar(20) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -127,8 +132,8 @@ INSERT INTO `patients` (`id`, `name`, `age`, `gender`, `address`, `phone`, `visi
 (8, 'Federico Chiesa', 20, 'male', 'Turin', '+98-54542564', '2025-07-13', 'Muscle Tear', 'Acetaminophen', '2025-07-31', 'discharged'),
 (9, 'Reece James', 25, 'male', 'London', '+61-76565445', '2025-07-03', 'Hamstring Injury', 'Muscle Relaxant', '2025-07-13', 'active'),
 (16, 'Eden Hazard', 35, 'male', 'Madrid', '+01-9865478', '2025-01-03', 'Ankle Injury', 'Topical analgesics', '2025-03-27', 'active'),
-(17, 'Diogo Jota', 29, 'male', 'Liverpool', '+01-9865470', '2025-01-25', 'Rib Injury', 'NSAID', '0000-00-00', 'deceased'),
-(18, 'Kylian Mbappe', 26, 'male', 'Madrid', '+01-9865499', '2025-06-18', 'Fever', 'Paracetamol', '0000-00-00', 'inactive'),
+(17, 'Diogo Jota', 29, 'male', 'Liverpool', '+01-9865470', '2025-01-25', 'Rib Injury', 'NSAID', NULL, 'deceased'),
+(18, 'Kylian Mbappe', 26, 'male', 'Madrid', '+01-9865499', '2025-06-18', 'Fever', 'Paracetamol', NULL, 'inactive'),
 (19, 'Marco Reus', 35, 'male', 'California', '+01-87764432', '2025-07-25', 'Knee Injury', 'Acetaminophen', '2025-07-31', 'active'),
 (20, 'jhgsay', 76, 'male', 'hgasgyu', '87665564', '2025-07-30', 'bhasbj', 'bandage, cetamol', '2025-07-30', 'active');
 
@@ -249,3 +254,29 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+CREATE TABLE IF NOT EXISTS staff_photos (
+    staff_id INT NOT NULL PRIMARY KEY,
+    mime_type VARCHAR(32) NOT NULL,
+    photo MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (staff_id) REFERENCES staffs (staff_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS booking_slots (
+    slot_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    starts_at DATETIME NOT NULL UNIQUE,
+    published TINYINT(1) NOT NULL DEFAULT 0,
+    guest_name VARCHAR(100) DEFAULT NULL,
+    guest_phone VARCHAR(24) DEFAULT NULL,
+    guest_status ENUM('pending','confirmed') DEFAULT NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS booking_day_locks (
+    booking_date DATE NOT NULL PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS booking_updates (
+    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    revision BIGINT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO booking_updates (id) VALUES (1) ON DUPLICATE KEY UPDATE id = VALUES(id);

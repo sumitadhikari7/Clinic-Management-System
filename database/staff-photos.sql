@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS staff_photos (
+    staff_id INT NOT NULL PRIMARY KEY,
+    mime_type VARCHAR(32) NOT NULL,
+    photo MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (staff_id) REFERENCES staffs (staff_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

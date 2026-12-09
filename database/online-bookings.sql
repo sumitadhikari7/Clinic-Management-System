@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS booking_slots (
+    slot_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    starts_at DATETIME NOT NULL UNIQUE,
+    published TINYINT(1) NOT NULL DEFAULT 0,
+    guest_name VARCHAR(100) DEFAULT NULL,
+    guest_phone VARCHAR(24) DEFAULT NULL,
+    guest_status ENUM('pending','confirmed') DEFAULT NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS booking_day_locks (
+    booking_date DATE NOT NULL PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
