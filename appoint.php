@@ -90,8 +90,8 @@ $timeOptions = staffTimeOptions($conn, $chosenDay, $clinic, $now, null);
                         if($num>0){
                             while($row=mysqli_fetch_assoc($result))
                             {
-                        ?>      <option value="<?php echo h($row['staff_id']);?>"><?php echo h($row['name']);?></option>  
-                        <?php      
+                        ?>      <option value="<?php echo h($row['staff_id']);?>"><?php echo h($row['name']);?></option>
+                        <?php
                             }
                         }
                         ?>

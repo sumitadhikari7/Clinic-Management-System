@@ -98,7 +98,7 @@ $timeOptions = staffTimeOptions($conn, $chosenDay, $clinic, $now, $row);
                         while($doctor=mysqli_fetch_assoc($newresult))
                         {
                             $selected = ($doctor['staff_id'] == $row['doctor']) ? 'selected' : '';
-                            echo "<option value='{$doctor['staff_id']}' $selected>" . h($doctor['name']) . "</option>";  
+                            echo "<option value='{$doctor['staff_id']}' $selected>" . h($doctor['name']) . "</option>";
                         }
                         ?>
                     </select>
